@@ -8,6 +8,7 @@ class Line:
     op: str
     operand: Optional[str]
     prefix: str=""
+    text: str=""
 
 @dataclass
 class Item:
