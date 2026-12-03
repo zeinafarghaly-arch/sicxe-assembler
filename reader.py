@@ -1,4 +1,5 @@
 from shared import Line, error
+from optab import OPTAB, DIRECTIVES, UNSUPPORTED
 
 NO_OPERAND = {"RSUB", "LTORG", "FIX", "FLOAT", "NORM"}
 
@@ -41,6 +42,10 @@ def parse_line(number, text):
     if not op:
         error(number, "missing opcode")
         return None
+    if op.upper() in UNSUPPORTED:
+        error(number, f"unsupported directive {op.upper()}")
+    elif op.upper() not in OPTAB and op.upper() not in DIRECTIVES:
+        error(number, f"unknown instruction {op.upper()}")
     operand = None
     if op.upper() not in NO_OPERAND and tokens:
         operand = tokens[0]
