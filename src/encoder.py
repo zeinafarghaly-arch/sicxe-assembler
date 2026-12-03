@@ -92,22 +92,88 @@ TEMP_OPCODES = {
 # Encoders (stubs - fill in one at a time, in this order)
 # ---------------------------------------------------------------------------
 
+def register_number(name: str):
+    """Turn a register name like 'X' into its number. Returns (number, None) or (None, error)."""
+    key = name.strip().upper()
+    if key not in REGISTERS:
+        return None, make_error(BAD_REGISTER, f"Unknown register '{name}'")
+    return REGISTERS[key], None
+
 
 def encode_format1(opcode: int) -> Result:
-    raise NotImplementedError
+    """Format 1: 1 byte, just the opcode (e.g. FIX = C4)."""
+    if not isinstance(opcode, int) or not 0 <= opcode <= 0xFF:
+        return None, make_error(BAD_OPERAND, f"Invalid opcode {opcode!r} for format 1")
+    return bytes([opcode]), None
 
 
 def encode_format2(opcode: int, r1: int, r2: int = 0) -> Result:
-    raise NotImplementedError
+    """Format 2: 2 bytes = opcode, then r1 in the high 4 bits and r2 in the low 4 bits.
+    CLEAR X -> B4 10.  Instructions with one register use r2 = 0."""
+    if not isinstance(opcode, int) or not 0 <= opcode <= 0xFF:
+        return None, make_error(BAD_OPERAND, f"Invalid opcode {opcode!r} for format 2")
+    valid = set(REGISTERS.values())
+    for r in (r1, r2):
+        if r not in valid and r != 0:
+            return None, make_error(BAD_REGISTER, f"Invalid register number {r!r}")
+    return bytes([opcode, (r1 << 4) | r2]), None
 
 
 def encode_word(value: int) -> Result:
-    raise NotImplementedError
+    """WORD: 3 bytes. Accepts -8388608..16777215 (signed or unsigned 24-bit)."""
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None, make_error(BAD_CONSTANT, f"WORD value {value!r} is not an integer")
+    if not -(1 << 23) <= value <= (1 << 24) - 1:
+        return None, make_error(BAD_CONSTANT, f"WORD value {value} does not fit in 3 bytes")
+    return (value & 0xFFFFFF).to_bytes(3, "big"), None
 
 
 def encode_byte(operand: str) -> Result:
-    """operand like C'EOF' or X'F1'."""
-    raise NotImplementedError
+    """BYTE operand: C'EOF' -> 45 4F 46, X'F1' -> F1."""
+    text = operand.strip()
+    if len(text) < 3 or text[1] != "'" or text[-1] != "'":
+        return None, make_error(BAD_OPERAND, f"Bad BYTE operand '{operand}'")
+
+    kind = text[0].upper()
+    body = text[2:-1]
+
+    if kind == "C":
+        if body == "":
+            return None, make_error(BAD_CONSTANT, "Empty character constant")
+        try:
+            return body.encode("ascii"), None
+        except UnicodeEncodeError:
+            return None, make_error(BAD_CONSTANT, f"Non-ASCII character in '{operand}'")
+
+    if kind == "X":
+        if body == "":
+            return None, make_error(BAD_CONSTANT, "Empty hex constant")
+        if any(ch not in "0123456789abcdefABCDEF" for ch in body):
+            return None, make_error(BAD_CONSTANT, f"Invalid hex digit in '{operand}'")
+        if len(body) % 2 != 0:
+            return None, make_error(ODD_HEX_DIGITS, f"Odd number of hex digits in '{operand}'")
+        return bytes.fromhex(body), None
+
+    return None, make_error(BAD_OPERAND, f"BYTE operand must start with C or X: '{operand}'")
+
+
+def encode_literal(literal: str) -> Result:
+    """Literals: =C'..' and =X'..' reuse encode_byte, =W'..' reuses encode_word."""
+    text = literal.strip()
+    if not text.startswith("="):
+        return None, make_error(BAD_OPERAND, f"Literal must start with '=': '{literal}'")
+    body = text[1:]
+
+    if body[:1].upper() == "W":
+        if len(body) < 3 or body[1] != "'" or body[-1] != "'":
+            return None, make_error(BAD_OPERAND, f"Bad word literal '{literal}'")
+        try:
+            value = int(body[2:-1])
+        except ValueError:
+            return None, make_error(BAD_CONSTANT, f"Invalid number in '{literal}'")
+        return encode_word(value)
+
+    return encode_byte(body)
 
 
 def encode_format3(opcode: int, flags: dict, disp: int) -> Result:

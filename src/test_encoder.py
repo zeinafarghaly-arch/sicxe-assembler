@@ -24,6 +24,10 @@ class TestFormat2(unittest.TestCase):
 
     def test_register_lookup(self):
         self.assertEqual(enc.register_number("x"), (1, None))
+    def test_bad_opcode(self):
+        result, err = enc.encode_format1(0x1FF)
+        self.assertIsNone(result)
+        self.assertEqual(err.code, enc.BAD_OPERAND)
 
 
 class TestWord(unittest.TestCase):
@@ -31,8 +35,12 @@ class TestWord(unittest.TestCase):
         self.assertEqual(enc.encode_word(5), (b"\x00\x00\x05", None))
 
     def test_out_of_range(self):
-        # TODO: assert BAD_CONSTANT for a value that does not fit in 3 bytes
-        self.fail("TODO")
+        result, err = enc.encode_word(16777216)
+        self.assertIsNone(result)
+        self.assertEqual(err.code, enc.BAD_CONSTANT)
+
+    def test_negative(self):
+        self.assertEqual(enc.encode_word(-1), (b"\xFF\xFF\xFF", None))
 
 
 class TestByte(unittest.TestCase):
@@ -46,6 +54,17 @@ class TestByte(unittest.TestCase):
         result, err = enc.encode_byte("X'F'")
         self.assertIsNone(result)
         self.assertEqual(err.code, enc.ODD_HEX_DIGITS)
+    def test_bad_hex_digit(self):
+        result, err = enc.encode_byte("X'ZZ'")
+        self.assertEqual(err.code, enc.BAD_CONSTANT)
+
+    def test_empty_char(self):
+        result, err = enc.encode_byte("C''")
+        self.assertEqual(err.code, enc.BAD_CONSTANT)
+
+    def test_malformed(self):
+        result, err = enc.encode_byte("EOF")
+        self.assertEqual(err.code, enc.BAD_OPERAND)
 
 
 class TestFormat3(unittest.TestCase):
@@ -87,7 +106,15 @@ class TestLiteral(unittest.TestCase):
     def test_literal_char(self):
         # =C'EOF' -> same bytes as BYTE C'EOF'
         self.assertEqual(enc.encode_literal("=C'EOF'"), (b"EOF", None))
+    def test_literal_hex(self):
+        self.assertEqual(enc.encode_literal("=X'05'"), (b"\x05", None))
 
+    def test_literal_word(self):
+        self.assertEqual(enc.encode_literal("=W'5'"), (b"\x00\x00\x05", None))
+
+    def test_literal_no_equals(self):
+        result, err = enc.encode_literal("C'EOF'")
+        self.assertEqual(err.code, enc.BAD_OPERAND)
 
 class TestEncodeEntryPoint(unittest.TestCase):
     def test_error_has_line_number(self):
