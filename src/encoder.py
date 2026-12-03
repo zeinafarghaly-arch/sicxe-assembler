@@ -1,20 +1,6 @@
-"""
-encoder.py - Person 2 (Encoding) module for the One-Pass SIC/XE Assembler.
-
-Owns: formats 1-6, WORD, BYTE, literal bytes, and all encoding errors.
-
-Result convention (used by EVERY encode function):
-    returns (bytes_or_Item, None)   on success
-    returns (None, EncodeError)     on failure
-Never both, never an exception for normal bad input.
-"""
-
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-# ---------------------------------------------------------------------------
-# Errors
-# ---------------------------------------------------------------------------
 
 BAD_OPERAND = "BAD_OPERAND"
 BAD_REGISTER = "BAD_REGISTER"
@@ -39,47 +25,23 @@ ERROR_CODES = (
 class EncodeError:
     code: str
     message: str
-    line_number: int = 0  # low-level functions don't know it; encode() fills it in
-
+    line_number: int = 0 
 
 def make_error(code: str, message: str, line_number: int = 0) -> EncodeError:
     assert code in ERROR_CODES, f"unknown error code {code}"
     return EncodeError(code=code, message=message, line_number=line_number)
 
 
-# Result of every encode function
 Result = Tuple[Optional[bytes], Optional[EncodeError]]
 
-# ---------------------------------------------------------------------------
-# Shared structures (replace with the team's agreed versions when ready)
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class Line:
-    number: int
-    label: str = ""
-    operation: str = ""
-    operand: str = ""
-    prefix: str = ""  # "+", "&", "$", ... whatever the team agrees on
-
-
-@dataclass
-class Item:
-    address: int
-    bytes: bytes
-    relocatable: bool = False   # relocation bit for Person 4
-    mask: int = 0               # mask info for Person 4
-    needs_correction: bool = False  # forward reference, Person 3 patches later
-
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
+try:
+    from src.shared import Line, Item
+except ImportError:
+    from shared import Line, Item
 
 REGISTERS = {"A": 0, "X": 1, "L": 2, "B": 3, "S": 4, "T": 5, "F": 6, "PC": 8, "SW": 9}
 
-# Temporary opcode table (mnemonic -> (opcode, format)). Person 1 replaces this.
+
 TEMP_OPCODES = {
     "LDA": (0x00, 3),
     "STA": (0x0C, 3),
@@ -88,9 +50,6 @@ TEMP_OPCODES = {
     "FIX": (0xC4, 1),
 }
 
-# ---------------------------------------------------------------------------
-# Encoders (stubs - fill in one at a time, in this order)
-# ---------------------------------------------------------------------------
 
 def register_number(name: str):
     """Turn a register name like 'X' into its number. Returns (number, None) or (None, error)."""
