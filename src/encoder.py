@@ -176,13 +176,91 @@ def encode_literal(literal: str) -> Result:
     return encode_byte(body)
 
 
+def choose_displacement(target: int, pc: int, base: Optional[int]):
+    """
+    Decide how to reach `target` from a format 3 instruction.
+    pc = address of the NEXT instruction (locctr + 3).
+    Returns ((disp, flag_b, flag_p), None) or (None, FORMAT3_RANGE error).
+    """
+    # 1. PC-relative: -2048..2047
+    disp = target - pc
+    if -2048 <= disp <= 2047:
+        return (disp, 0, 1), None
+
+    # 2. Base-relative: 0..4095 (only if a base register value is known)
+    if base is not None:
+        disp = target - base
+        if 0 <= disp <= 4095:
+            return (disp, 1, 0), None
+
+    return None, make_error(
+        FORMAT3_RANGE,
+        f"Address {target:X} is out of range for PC-relative and base-relative addressing",
+    )
+
+
 def encode_format3(opcode: int, flags: dict, disp: int) -> Result:
-    """flags: {'n':0/1,'i':0/1,'x':0/1,'b':0/1,'p':0/1,'e':0}"""
-    raise NotImplementedError
+    """
+    Format 3: 3 bytes.
+      byte 1: opcode (top 6 bits) + n + i
+      byte 2: x b p e (high nibble) + disp bits 11..8 (low nibble)
+      byte 3: disp bits 7..0
+    PC-relative disp may be negative (-2048..2047), stored as 12-bit two's complement.
+    """
+    if not isinstance(opcode, int) or not 0 <= opcode <= 0xFF:
+        return None, make_error(BAD_OPERAND, f"Invalid opcode {opcode!r}")
+
+    for name in ("n", "i", "x", "b", "p", "e"):
+        if flags.get(name, 0) not in (0, 1):
+            return None, make_error(BAD_OPERAND, f"Flag '{name}' must be 0 or 1")
+    n, i, x = flags.get("n", 0), flags.get("i", 0), flags.get("x", 0)
+    b, p, e = flags.get("b", 0), flags.get("p", 0), flags.get("e", 0)
+
+    if e != 0:
+        return None, make_error(BAD_OPERAND, "Format 3 must have e = 0 (use format 4 for +)")
+    if b and p:
+        return None, make_error(BAD_OPERAND, "b and p cannot both be set")
+
+    low, high = (-2048, 2047) if p else (0, 4095)
+    if not isinstance(disp, int) or not low <= disp <= high:
+        return None, make_error(FORMAT3_RANGE, f"Displacement {disp} is out of range {low}..{high}")
+
+    disp &= 0xFFF  # 12-bit two's complement
+    byte1 = (opcode & 0xFC) | (n << 1) | i
+    byte2 = (x << 7) | (b << 6) | (p << 5) | (e << 4) | (disp >> 8)
+    byte3 = disp & 0xFF
+    return bytes([byte1, byte2, byte3]), None
 
 
 def encode_format4(opcode: int, flags: dict, address: int) -> Result:
-    raise NotImplementedError
+    """
+    Format 4 (+ prefix): 4 bytes, e = 1, 20-bit address.
+      byte 1: opcode (top 6 bits) + n + i
+      byte 2: x b p e (high nibble) + address bits 19..16 (low nibble)
+      byte 3: address bits 15..8
+      byte 4: address bits 7..0
+    b and p are normally 0 because the address is absolute.
+    """
+    if not isinstance(opcode, int) or not 0 <= opcode <= 0xFF:
+        return None, make_error(BAD_OPERAND, f"Invalid opcode {opcode!r}")
+
+    for name in ("n", "i", "x", "b", "p"):
+        if flags.get(name, 0) not in (0, 1):
+            return None, make_error(BAD_OPERAND, f"Flag '{name}' must be 0 or 1")
+    n, i, x = flags.get("n", 0), flags.get("i", 0), flags.get("x", 0)
+    b, p = flags.get("b", 0), flags.get("p", 0)
+
+    if b or p:
+        return None, make_error(BAD_OPERAND, "Format 4 uses an absolute address: b and p must be 0")
+
+    if not isinstance(address, int) or not 0 <= address <= 0xFFFFF:
+        return None, make_error(BAD_OPERAND, f"Address {address!r} does not fit in 20 bits")
+
+    byte1 = (opcode & 0xFC) | (n << 1) | i
+    byte2 = (x << 7) | (b << 6) | (p << 5) | (1 << 4) | (address >> 16)
+    byte3 = (address >> 8) & 0xFF
+    byte4 = address & 0xFF
+    return bytes([byte1, byte2, byte3, byte4]), None
 
 
 def encode_format5(*args) -> Result:
@@ -197,14 +275,6 @@ def encode_literal(literal: str) -> Result:
     """=C'..', =X'..', =W'..' - reuse encode_byte / encode_word."""
     raise NotImplementedError
 
-
-def choose_displacement(target: int, pc: int, base: Optional[int]):
-    """
-    Pick PC-relative (-2048..2047) or base-relative (0..4095).
-    Returns (disp, flag_b, flag_p) or raises/returns FORMAT3_RANGE error.
-    Kept separate so it can be tested with fake numbers.
-    """
-    raise NotImplementedError
 
 
 # ---------------------------------------------------------------------------

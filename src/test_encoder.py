@@ -73,25 +73,66 @@ class TestFormat3(unittest.TestCase):
         flags = dict(n=0, i=1, x=0, b=0, p=0, e=0)
         self.assertEqual(enc.encode_format3(0x00, flags, 3), (b"\x01\x00\x03", None))
 
-    def test_range_error(self):
-        # TODO: assert FORMAT3_RANGE when neither PC nor base relative fits
-        self.fail("TODO")
+    def test_pc_relative_encoding(self):
+        # STL RETADR at 0000, RETADR at 0030 -> 17202D
+        flags = dict(n=1, i=1, x=0, b=0, p=1, e=0)
+        self.assertEqual(enc.encode_format3(0x14, flags, 0x2D), (b"\x17\x20\x2D", None))
 
+    def test_negative_displacement(self):
+        # disp = -3 -> 0xFFD
+        flags = dict(n=1, i=1, x=0, b=0, p=1, e=0)
+        self.assertEqual(enc.encode_format3(0x0C, flags, -3), (b"\x0F\x2F\xFD", None))
+
+    def test_range_error(self):
+        flags = dict(n=1, i=1, x=0, b=0, p=1, e=0)
+        result, err = enc.encode_format3(0x00, flags, 3000)
+        self.assertIsNone(result)
+        self.assertEqual(err.code, enc.FORMAT3_RANGE)
 
 class TestChooseDisplacement(unittest.TestCase):
     def test_pc_relative(self):
-        # TODO: target close to pc -> PC-relative
-        self.fail("TODO")
+        self.assertEqual(enc.choose_displacement(0x30, 0x03, None), ((0x2D, 0, 1), None))
 
     def test_base_relative(self):
-        # TODO: target out of PC range but within base range -> base-relative
-        self.fail("TODO")
+        # too far for PC-relative, within reach of base
+        self.assertEqual(enc.choose_displacement(0x1000, 0x03, 0x0F00), ((0x100, 1, 0), None))
+
+    def test_out_of_range(self):
+        result, err = enc.choose_displacement(0x5000, 0x03, 0x0000)
+        self.assertIsNone(result)
+        self.assertEqual(err.code, enc.FORMAT3_RANGE)
+
+    def test_no_base_available(self):
+        result, err = enc.choose_displacement(0x1000, 0x03, None)
+        self.assertEqual(err.code, enc.FORMAT3_RANGE)
 
 
 class TestFormat4(unittest.TestCase):
-    def test_extended(self):
-        # TODO: +LDA with address -> 4 bytes, e=1
-        self.fail("TODO")
+    def test_jsub(self):
+        # +JSUB RDREC (RDREC = 1036) -> 4B101036
+        flags = dict(n=1, i=1, x=0, b=0, p=0)
+        self.assertEqual(enc.encode_format4(0x48, flags, 0x1036), (b"\x4B\x10\x10\x36", None))
+
+    def test_immediate(self):
+        # +LDT #4096 -> 75101000
+        flags = dict(n=0, i=1, x=0, b=0, p=0)
+        self.assertEqual(enc.encode_format4(0x74, flags, 0x1000), (b"\x75\x10\x10\x00", None))
+
+    def test_indexed_high_address(self):
+        # x=1 and address 0xFFFFF -> byte 2 = 0x80 | 0x10 | 0x0F = 0x9F
+        flags = dict(n=1, i=1, x=1, b=0, p=0)
+        self.assertEqual(enc.encode_format4(0x00, flags, 0xFFFFF), (b"\x03\x9F\xFF\xFF", None))
+
+    def test_address_too_big(self):
+        flags = dict(n=1, i=1, x=0, b=0, p=0)
+        result, err = enc.encode_format4(0x00, flags, 0x100000)
+        self.assertIsNone(result)
+        self.assertEqual(err.code, enc.BAD_OPERAND)
+
+    def test_rejects_pc_relative_flag(self):
+        flags = dict(n=1, i=1, x=0, b=0, p=1)
+        result, err = enc.encode_format4(0x00, flags, 0x10)
+        self.assertEqual(err.code, enc.BAD_OPERAND)
 
 
 class TestFormat5And6(unittest.TestCase):
