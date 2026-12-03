@@ -1,4 +1,4 @@
-from shared import Item, TRecord, errors
+from src.shared import Item, TRecord, errors
 MAX_T_BYTES=30
 
 class RecordBuilder:

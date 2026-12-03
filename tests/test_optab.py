@@ -1,4 +1,4 @@
-from optab import *
+from src.optab import *
 
 assert size_of("", "LDA", "X") == 3
 assert size_of("+", "LDA", "X") == 4

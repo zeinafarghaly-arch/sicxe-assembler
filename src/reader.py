@@ -1,5 +1,5 @@
-from shared import Line, error
-from optab import OPTAB, DIRECTIVES, UNSUPPORTED
+from src.shared import Line, error
+from src.optab import OPTAB, DIRECTIVES, UNSUPPORTED
 
 NO_OPERAND = {"RSUB", "LTORG", "FIX", "FLOAT", "NORM"}
 

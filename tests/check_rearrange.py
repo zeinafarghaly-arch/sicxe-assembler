@@ -1,5 +1,5 @@
-from reader import read_source
-from rearrange import rearrange, write_rearranged
+from src.reader import read_source
+from src.rearrange import rearrange, write_rearranged
 
 lines = read_source("test_edge.asm")
 new_lines, report = rearrange(lines)

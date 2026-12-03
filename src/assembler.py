@@ -1,5 +1,5 @@
 import re
-from shared import Ref, Item, TRecord, Symbol, Literal, error, reset_errors, reloc_mask
+from src.shared import Ref, Item, TRecord, Symbol, Literal, error, reset_errors, reloc_mask
 
 class Assembler:
     def __init__(self, out=None):

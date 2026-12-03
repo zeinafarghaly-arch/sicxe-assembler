@@ -1,5 +1,5 @@
 from dataclasses import replace
-from optab import OPTAB, size_of, byte_size
+from src.optab import OPTAB, size_of, byte_size
 
 
 def lit_key(operand):

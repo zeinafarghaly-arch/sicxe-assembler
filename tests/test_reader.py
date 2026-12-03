@@ -1,4 +1,4 @@
-from reader import parse_line
+from src.reader import parse_line
 
 l = parse_line(1, "COPY     START   1000")
 assert (l.label, l.op, l.operand, l.prefix) == ("COPY", "START", "1000", "")
