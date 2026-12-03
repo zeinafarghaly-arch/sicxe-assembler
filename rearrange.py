@@ -98,6 +98,9 @@ def rearrange(lines):
     report = []
     for c in range(1, body_end):
         l = lines[c]
+        if l.label and l.op == "WORD" and not movable(l):
+            report.append(f"{l.label}: not moved, WORD operand is a label")
+            continue
         if not movable(l):
             continue
         new = fmt3_status(build(moved + [c]))
