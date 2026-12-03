@@ -18,8 +18,12 @@ class TestFormat2(unittest.TestCase):
         self.assertEqual(enc.encode_format2(0xB4, 1, 0), (b"\xB4\x10", None))
 
     def test_bad_register(self):
-        # TODO: decide how a bad register reaches this function, then assert BAD_REGISTER
-        self.fail("TODO")
+        num, err = enc.register_number("Q")
+        self.assertIsNone(num)
+        self.assertEqual(err.code, enc.BAD_REGISTER)
+
+    def test_register_lookup(self):
+        self.assertEqual(enc.register_number("x"), (1, None))
 
 
 class TestWord(unittest.TestCase):
