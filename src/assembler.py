@@ -19,7 +19,7 @@ class Assembler:
     def assemble(self, lines, on_line=None):
         for ln in lines:
             self.process(ln)
-            if on_line(ln):
+            if on_line:
                 on_line(ln, self.snapshot())
             if self.ended:
                 break
@@ -154,9 +154,54 @@ class Assembler:
         self.length= self.locctr-self.start
         self.ended= True
 
+def instruction_size(ln):
+    return {"":3, "+":4, "&":6}[ln.prefix]
 
+def literal_bytes(text):
+    kind,body=text[1].upper(), text[3:-1]
+    return body.upper() if kind == "X" else "".join(f"{ord(c):02X}" for c in body)
 
+def correction_item(ref, value):
+    size=3 if (ref.is_word or ref.fmt in (3,6)) else 4
+    if ref.is_word:
+        hexs=f"{value:06X}"
+    else:
+        hexs= f"{ref.opcode:02X}" + f"{value:0{2*size-2}X}"
+    final=ref.is_word or ref.fmt in (4,6)
+    return Item(ref.address, hexs, size, final, 
+                reloc_mask(ref.fmt, ref.is_word) if final else "000",ref.fmt)
 
+def _do_instruction(self,ln):
+    at,fmt=self.locctr,{"":3, "+":4, "&":6}[ln.prefix]
+    size=instruction_size(ln)
+    self.locctr+=size
+    opd=(ln.operand or "").lstrip("#@").split(",")[0]
+    pending=None
+    if opd.startswith("=") or re.fullmatch(r"[A-Za-z_]\w*", opd):
+        length= len(literal_bytes(opd)) // 2 if opd.startswith("=") else None
+        if self.resolve(opd, Ref(at, fmt, 0,1,1,0,False,ln.number),length) is None:
+            pending=opd
+    self.out.add_item(Item(at,"00"*size, size, fmt=fmt, pending=pending))
+
+def _do_data(self,ln):
+    at=self.locctr
+    if ln.op=="BYTE":
+        h = literal_bytes("=" + ln.operand)
+        self.locctr+= len(h)//2
+        self.out.add_item(Item(at, h, len(h)//2))
+        return
+    self.locctr+=3
+    if re.fullmatch(r"[A-Za-z_]\w*", ln.operand):
+        addr=self.resolve(ln.operand, Ref(at, 0,is_word=True,line_no=ln.number))
+        if addr is None:
+            self.out.add_item(Item(at,f"{addr:06X}", 3, True, reloc_mask(0, True)))
+            return
+        self.out.add_item(Item(at,"000000", 3, pending=ln.operand))
+    else:
+        self.out.add_item(Item(at,f"{int(ln.operand) & 0xFFFFFF:06X}", 3))
+
+Assembler.do_instruction=_do_instruction
+Assembler.do_data=_do_data
 
 if __name__=="__main__":
     from src.shared import Line
