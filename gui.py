@@ -3,7 +3,6 @@ import tkinter as tk
 from tkinter import ttk,filedialog,messagebox
 
 from gui_model import Session, classify_records, mask_rows, describe_changes
-ModuleNotFoundError
 
 MONO=("Consolas",10)
 BIG=("Consolas",16, "bold")
@@ -51,8 +50,7 @@ class App:
         self.build_left()
         self.build_mid()
         self.build_right()
-
-        self.status=tk.Stringvar()
+        self.status=tk.StringVar()
         ttk.Label(r,textvariable=self.status,padding=6).grid(row=2,column=0,columnspan=3,sticky="w")
 
     def build_left(self):
@@ -61,14 +59,14 @@ class App:
         f.columnconfigure(0,weight=1)
         tabs=ttk.Frame(f)
         tabs.grid(row=0,column=0,sticky="w")
-        ttk.Button(tabs,text="Original", command=lambda: self.set_tab("original")).pack(side="left, padx=2")
-        ttk.Button(tabs,text="Rearranged", command=lambda: self.set_tab("rearranged")).pack(side="left, padx=2")
+        ttk.Button(tabs,text="Original", command=lambda: self.set_tab("original")).pack(side="left", padx=2)
+        ttk.Button(tabs,text="Rearranged", command=lambda: self.set_tab("rearranged")).pack(side="left", padx=2)
         self.src=tk.Text(f, font=MONO,width=40,state="disabled",wrap="none")
         self.src.grid(row=1,column=0,sticky="nsew",pady=6)
-        self.src.tag_configure("cur",BACKGROUND=GREEN)
+        self.src.tag_configure("cur",background=GREEN)
         low=ttk.Frame(f)
         low.grid(row=2,column=0,sticky="ew")
-        ttk.Checkbutton(low,text="Autoscroll", variable=self.autoscroll_src).pack(side="Left")
+        ttk.Checkbutton(low,text="Autoscroll", variable=self.autoscroll_src).pack(side="left")
         ttk.Button(low, text="Save Rearranged",command=self.save_rearranged).pack(side="right")
         rep=ttk.LabelFrame(f, text="Rearrangement report",padding=4)
         rep.grid(row=3,column=0,sticky="ew",pady=(8,0))
@@ -79,11 +77,11 @@ class App:
         f=self.mid
         f.columnconfigure(0,weight=1)
         top=ttk.LabelFrame(f, text="After line",padding=6)
-        top.grid(row=0,colum=0,sticky="ew")
+        top.grid(row=0,column=0,sticky="ew")
         self.top=top
         head=ttk.Frame(top)
         head.pack(fill="x")
-        self.loc=tk.Stringvar()
+        self.loc=tk.StringVar()
         self.stmt=tk.StringVar()
         self.code=tk.StringVar()
         for col,(name,var) in enumerate ((("LOCCTR",self.loc),("Statement",self.stmt),("Object code",self.code))):
@@ -105,7 +103,7 @@ class App:
     def table(self,parent,cols,height):
         t=ttk.Treeview(parent,columns=cols,show="headings",height=height)
         for c in cols:
-            t.headings(c,text=c)
+            t.heading(c,text=c)
             t.column(c,width=80,anchor="w")
         t.tag_configure("changed",background=AMBER)
         t.pack(fill="x")
@@ -132,10 +130,10 @@ class App:
         mk=ttk.LabelFrame(f,text="Mask of selected record",padding=6)
         mk.grid(row=1,column=0,sticky="ew",pady=8)
         self.mask=tk.StringVar()
-        ttk.Label(mk,textvariable=self.mask,font=MONO,justofy="left").pack(anchor="w")
+        ttk.Label(mk,textvariable=self.mask,font=MONO,justify="left").pack(anchor="w")
 
         er=ttk.LabelFrame(f,text="Errors",padding=4)
-        er.grid(row=2,colum=0,sticky="ew")
+        er.grid(row=2,column=0,sticky="ew")
         self.errors=tk.Text(er,font=MONO,height=6,state="disabled",wrap="word",bg=RED)
         self.errors.pack(fill="x")
 
@@ -155,7 +153,7 @@ class App:
         return self.s.ready
 
     def open_file(self,path=None):
-        path= path or filedialog.askopenfilename(title="Open source", filetype=[("Assembly", "*.asm *.txt"), ("All", "*.*")])
+        path= path or filedialog.askopenfilename(title="Open source", filetypes=[("Assembly", "*.asm *.txt"), ("All", "*.*")])
         if not path:
             return
         try:

@@ -62,7 +62,7 @@ class Session:
 
     def object_text(self):
         a=self.asm
-        return a.out.object_program(a.name, a.start, a.length, a.entry)+ "/n"
+        return a.out.object_program(a.name, a.start, a.length, a.entry)+ "\n"
 
     def trace_text(self):
         out = ["REARRANGEMENT REPORT"] + self.report + [""]
