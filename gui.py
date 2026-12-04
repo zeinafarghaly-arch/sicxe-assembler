@@ -35,7 +35,7 @@ class App:
         for text,cmd in (("Open source",self.open_file),("Rearrange",self.do_rearrange),
                          ("Back",self.back),("Step",self.step)):
             ttk.Button(bar,text=text,command=cmd).pack(side="left",padx=3)
-        ttk.label(bar, text="  Lines:").pack(side="left")
+        ttk.Label(bar, text="  Lines:").pack(side="left")
         entry=ttk.Entry(bar,textvariable=self.count,width=5)
         entry.pack(side="left",padx=3)
         entry.bind("<Return>",lambda e:self.run_lines())
