@@ -89,22 +89,7 @@ class TestFormat3(unittest.TestCase):
         self.assertIsNone(result)
         self.assertEqual(err.code, enc.FORMAT3_RANGE)
 
-class TestChooseDisplacement(unittest.TestCase):
-    def test_pc_relative(self):
-        self.assertEqual(enc.choose_displacement(0x30, 0x03, None), ((0x2D, 0, 1), None))
 
-    def test_base_relative(self):
-        # too far for PC-relative, within reach of base
-        self.assertEqual(enc.choose_displacement(0x1000, 0x03, 0x0F00), ((0x100, 1, 0), None))
-
-    def test_out_of_range(self):
-        result, err = enc.choose_displacement(0x5000, 0x03, 0x0000)
-        self.assertIsNone(result)
-        self.assertEqual(err.code, enc.FORMAT3_RANGE)
-
-    def test_no_base_available(self):
-        result, err = enc.choose_displacement(0x1000, 0x03, None)
-        self.assertEqual(err.code, enc.FORMAT3_RANGE)
 
 
 class TestFormat4(unittest.TestCase):
@@ -134,13 +119,179 @@ class TestFormat4(unittest.TestCase):
         result, err = enc.encode_format4(0x00, flags, 0x10)
         self.assertEqual(err.code, enc.BAD_OPERAND)
 
+class TestChooseDisplacement(unittest.TestCase):
+    def test_pc_relative(self):
+        self.assertEqual(enc.choose_displacement(0x30, 0x03), ((0x2D, 0, 1), None))
+
+    def test_negative(self):
+        self.assertEqual(enc.choose_displacement(0x00, 0x03), ((-3, 0, 1), None))
+
+    def test_out_of_range(self):
+        result, err = enc.choose_displacement(0x1000, 0x03)
+        self.assertIsNone(result)
+        self.assertEqual(err.code, enc.FORMAT3_RANGE)
+
 
 class TestFormat5And6(unittest.TestCase):
-    def test_format5(self):
-        self.fail("TODO: needs course spec")
+    def test_addk(self):
+        self.assertEqual(enc.encode_format5(0xF8, 1, 5), (b"\xF8\x10\x05", None))
+
+    def test_format5_bad_register(self):
+        result, err = enc.encode_format5(0xF8, 6, 5)  # F is not allowed
+        self.assertEqual(err.code, enc.BAD_REGISTER)
+
+    def test_format5_bad_constant(self):
+        result, err = enc.encode_format5(0xF9, 1, 256)
+        self.assertEqual(err.code, enc.BAD_CONSTANT)
 
     def test_format6(self):
-        self.fail("TODO: needs course spec (incl. FORMAT6_ADDRESS error)")
+        self.assertEqual(enc.encode_format6(0x00, 0x1000), (b"\x00\x10\x00", None))
+
+    def test_format6_address_too_big(self):
+        result, err = enc.encode_format6(0x00, 0x10000)
+        self.assertEqual(err.code, enc.FORMAT6_ADDRESS)
+
+
+class TestEncodeEntryPoint(unittest.TestCase):
+    def setUp(self):
+        self.ctx = enc.SimpleContext(symbols={
+            "RETADR": 0x30, "RDREC": 0x1036, "BUFFER": 0x36, "FAR": 0x1000,
+            "RESULT": 0x1000, "HIGH": 0x10000, "=C'EOF'": 0x20})
+
+    def line(self, op, operand="", prefix="", number=1):
+        return enc.Line(number=number, operation=op, operand=operand, prefix=prefix)
+
+    def enc(self, op, operand="", prefix="", locctr=0, number=1):
+        return enc.encode(self.line(op, operand, prefix, number), locctr, self.ctx)
+
+    def test_immediate(self):
+        item, err = self.enc("LDA", "#3")
+        self.assertEqual(item.bytes, bytes.fromhex("010003"))
+        self.assertFalse(item.relocatable)
+
+    def test_clear_x(self):
+        item, err = self.enc("CLEAR", "X")
+        self.assertEqual(item.bytes, bytes.fromhex("B410"))
+
+    def test_addr(self):
+        item, err = self.enc("ADDR", "S,A")
+        self.assertEqual(item.bytes, bytes.fromhex("9040"))
+
+    def test_pc_relative(self):
+        item, err = self.enc("STL", "RETADR")
+        self.assertEqual(item.bytes, bytes.fromhex("17202D"))
+        self.assertFalse(item.relocatable)
+
+    def test_indexed(self):
+        item, err = self.enc("STCH", "BUFFER,X")
+        self.assertEqual(item.bytes, bytes.fromhex("57A033"))
+
+    def test_format3_out_of_range(self):
+        item, err = self.enc("LDA", "FAR")
+        self.assertIsNone(item)
+        self.assertEqual(err.code, enc.FORMAT3_RANGE)
+
+    def test_format4_defined(self):
+        item, err = self.enc("JSUB", "RDREC", prefix="+")
+        self.assertEqual(item.bytes, bytes.fromhex("4B101036"))
+        self.assertTrue(item.relocatable)
+        self.assertEqual(item.mask, 0x01F)
+
+    def test_format4_forward_reference(self):
+        item, err = self.enc("JSUB", "LATER", prefix="+")
+        self.assertEqual(item.bytes, bytes.fromhex("4B100000"))
+        self.assertTrue(item.needs_correction)
+        self.assertFalse(item.relocatable)
+
+    def test_format4_immediate_constant(self):
+        item, err = self.enc("LDT", "#1000", prefix="+")
+        self.assertFalse(item.relocatable)
+
+    def test_format5(self):
+        item, err = self.enc("ADDK", "X,5")
+        self.assertEqual(item.bytes, bytes.fromhex("F81005"))
+        item, err = self.enc("SUBK", "T,255")
+        self.assertEqual(item.bytes, bytes.fromhex("F950FF"))
+
+    def test_format5_errors(self):
+        item, err = self.enc("ADDK", "F,5")
+        self.assertEqual(err.code, enc.BAD_REGISTER)
+        item, err = self.enc("ADDK", "X,256")
+        self.assertEqual(err.code, enc.BAD_CONSTANT)
+        item, err = self.enc("ADDK", "X,5", prefix="+")
+        self.assertEqual(err.code, enc.BAD_PREFIX)
+
+    def test_format6(self):
+        item, err = self.enc("LDA", "RESULT", prefix="&")
+        self.assertEqual(item.bytes, bytes.fromhex("001000"))
+        self.assertTrue(item.relocatable)
+        self.assertEqual(item.mask, 0x00F)
+
+    def test_format6_forward_reference(self):
+        item, err = self.enc("LDA", "LATER", prefix="&")
+        self.assertEqual(item.bytes, bytes.fromhex("000000"))
+        self.assertTrue(item.needs_correction)
+
+    def test_format6_errors(self):
+        item, err = self.enc("LDA", "HIGH", prefix="&")
+        self.assertEqual(err.code, enc.FORMAT6_ADDRESS)
+        for operand in ("RESULT,X", "#RESULT", "@RESULT"):
+            item, err = self.enc("LDA", operand, prefix="&")
+            self.assertEqual(err.code, enc.BAD_OPERAND)
+
+    def test_rsub(self):
+        item, err = self.enc("RSUB")
+        self.assertEqual(item.bytes, bytes.fromhex("4F0000"))
+
+    def test_forward_reference_format3(self):
+        item, err = self.enc("STA", "LATER")
+        self.assertEqual(item.bytes, bytes.fromhex("0F2000"))
+        self.assertTrue(item.needs_correction)
+        self.assertFalse(item.relocatable)
+
+    def test_literal_first_use_and_after_pool(self):
+        self.ctx.symbols.pop("=C'EOF'")
+        item, err = self.enc("LDA", "=C'EOF'")
+        self.assertEqual(item.bytes, bytes.fromhex("032000"))
+        self.assertTrue(item.needs_correction)
+        self.ctx.symbols["=C'EOF'"] = 0x20  # pool placed
+        item, err = self.enc("LDA", "=C'EOF'")
+        self.assertEqual(item.bytes, bytes.fromhex("03201D"))
+
+    def test_word(self):
+        item, err = self.enc("WORD", "5")
+        self.assertEqual(item.bytes, bytes.fromhex("000005"))
+        self.assertFalse(item.relocatable)
+
+    def test_word_label(self):
+        item, err = self.enc("WORD", "RETADR")
+        self.assertEqual(item.bytes, bytes.fromhex("000030"))
+        self.assertEqual(item.mask, 0x03F)
+        item, err = self.enc("WORD", "LATER")
+        self.assertEqual(item.bytes, bytes.fromhex("000000"))
+        self.assertTrue(item.needs_correction)
+
+    def test_byte(self):
+        item, err = self.enc("BYTE", "X'F1'")
+        self.assertEqual(item.bytes, bytes.fromhex("F1"))
+
+    def test_error_has_line_number(self):
+        item, err = self.enc("CLEAR", "Q", number=42)
+        self.assertIsNone(item)
+        self.assertEqual(err.code, enc.BAD_REGISTER)
+        self.assertEqual(err.line_number, 42)
+
+    def test_unknown_instruction(self):
+        item, err = self.enc("FOO", "X")
+        self.assertEqual(err.code, enc.UNKNOWN_INSTRUCTION)
+
+    def test_bad_prefix(self):
+        item, err = self.enc("LDA", "#3", prefix="$")
+        self.assertEqual(err.code, enc.BAD_PREFIX)
+
+    def test_plus_on_format2(self):
+        item, err = self.enc("CLEAR", "X", prefix="+")
+        self.assertEqual(err.code, enc.BAD_PREFIX)
 
 
 class TestLiteral(unittest.TestCase):
@@ -157,10 +308,7 @@ class TestLiteral(unittest.TestCase):
         result, err = enc.encode_literal("C'EOF'")
         self.assertEqual(err.code, enc.BAD_OPERAND)
 
-class TestEncodeEntryPoint(unittest.TestCase):
-    def test_error_has_line_number(self):
-        # TODO: bad line should come back with the right line number filled in
-        self.fail("TODO")
+
 
 
 if __name__ == "__main__":
