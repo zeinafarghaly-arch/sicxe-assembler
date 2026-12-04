@@ -1,6 +1,7 @@
 import re
-from src.shared import Ref, Item, TRecord, Symbol, Literal, error, reset_errors, reloc_mask,errors
-from src.optab import OPTAB
+from src.shared import Line, Ref, Item, TRecord, Symbol, Literal, error, reset_errors, reloc_mask,errors
+from src.optab import OPTAB, FORMAT_SIZE, instr_format
+from src.encoder import encode, encode_literal
 from src.output import Output
 
 MAX_ADDR=0xFFFFF
@@ -20,6 +21,7 @@ class Assembler:
         self.overflow=False
         self.line_code=[]
         self.out= out or Output()
+        self.ctx= Context(self)
 
     def assemble(self, lines, on_line=None):
         for ln in lines:
@@ -129,20 +131,11 @@ class Assembler:
 
     def apply_refs(self, refs, target):
         for r in refs:
-            if r.is_word:
-                value=target
-            elif r.fmt ==3 :
-                value=target-(r.address+3)
-                if not -2048 <=value<= 2047:
-                    error(r.line_no, f"displacement {value} out of range")
-                    continue
-                value &= 0xFFF
-            elif r.fmt ==6 and target > 0xFFFF:
-                error(r.line_no, "format 6 address above FFFF")
+            item,err=encode(r.line, r.address, self.ctx)
+            if err:
+                error(r.line_no, err.message)
                 continue
-            else:
-                value=target
-            self.out.correction(correction_item(r,value))
+            self.out.correction(item)
 
     def place_pool(self):
         pending=[l for l in self.litab.values() if not l.placed]
@@ -200,11 +193,11 @@ class Assembler:
             }
 
 def instruction_size(ln):
-    return {"":3, "+":4, "&":3}.get(ln.prefix, 3)
+    return FORMAT_SIZE[instr_format(ln.prefix or "", ln.op)]
 
 def literal_bytes(text):
-    kind,body=text[1].upper(), text[3:-1]
-    return body.upper() if kind == "X" else "".join(f"{ord(c):02X}" for c in body)
+    data, err = encode_literal(text)
+    return data.hex().upper() if data else ""
 
 def data_size(ln):
     if ln.op=="WORD":
@@ -215,44 +208,69 @@ def data_size(ln):
     n = len(m.group(2))
     return n if m.group(1).upper() == "C" else (n+1) // 2
 
-def correction_item(ref, value):
-    size=3 if (ref.is_word or ref.fmt in (3,6)) else 4
-    if ref.is_word:
-        hexs=f"{value:06X}"
-    else:
-        hexs= f"{ref.opcode:02X}" + f"{value:0{2*size-2}X}"
-    final=ref.is_word or ref.fmt in (4,6)
-    return Item(ref.address, hexs, size, final, 
-                reloc_mask(ref.fmt, ref.is_word) if final else "000",ref.fmt)
+class Context:
+    def __init__(self,asm):
+        self.asm=asm
+    def lookup(self,name):
+        if name.startswith("="):
+            h=self.asm.litab.get(name)
+            return h.address if h and h.placed else None
+        h=self.asm.symtab.get(name)
+        return h.address if h and h.defined else None
+
+def _clean(ln):
+    return Line(ln.number,ln.label,ln.op,ln.operand or "",ln.prefix or "",getattr(ln,"text",""))
+
+def _target_name(ln, is_word=False):
+    opd=(ln.operand or "").strip()
+    if not is_word:
+        opd = opd.lstrip("#@").split(",")[0].strip()
+    if opd.startswith("=") or re.fullmatch(r"[A-Za-z_]\w*", opd):
+        return opd
+    return None
 
 def _do_instruction(self,ln):
-    at,fmt=self.locctr,{"":3, "+":4, "&":6}[ln.prefix]
-    size=instruction_size(ln)
-    self.locctr+=size
-    opd=(ln.operand or "").lstrip("#@").split(",")[0]
-    pending=None
-    if opd.startswith("=") or re.fullmatch(r"[A-Za-z_]\w*", opd):
-        length= len(literal_bytes(opd)) // 2 if opd.startswith("=") else None
-        if self.resolve(opd, Ref(at, fmt, 0,1,1,0,False,ln.number),length) is None:
-            pending=opd
-    self.emit(Item(at,"00"*size, size, fmt=fmt, pending=pending))
+    at=self.locctr
+    self.locctr+=instruction_size(ln)
+    line=_clean(ln)
+    item,err=encode(line,at,self.ctx)
+    if err:
+        error(ln.number,err.message)
+        return
+    if item.needs_correction:
+        name=_target_name(line)
+        length=None
+        if name and name.startswith("="):
+            data,lerr=encode_literal(name)
+            if lerr:
+                error(ln.number,lerr.message)
+                return
+            length=len(data)
+        if name:
+            ref=Ref(at, item.fmt, line_no=ln.number)
+            ref.line=line
+            self.resolve(name,ref,length)
+            item.pending=name
+    self.emit(item)
+
 
 def _do_data(self,ln):
     at=self.locctr
-    if ln.op=="BYTE":
-        h = literal_bytes("=" + ln.operand)
-        self.locctr+= len(h)//2
-        self.emit(Item(at, h, len(h)//2))
+    self.locctr+=data_size(ln)
+    line=_clean(ln)
+    item,err=encode(line,at,self.ctx)
+    if err:
+        error(ln.number,err.message)
         return
-    self.locctr+=3
-    if re.fullmatch(r"[A-Za-z_]\w*", ln.operand):
-        addr=self.resolve(ln.operand, Ref(at, 0,is_word=True,line_no=ln.number))
-        if addr is not None:
-            self.emit(Item(at,f"{addr:06X}", 3, True, reloc_mask(0, True)))
-            return
-        self.emit(Item(at,"000000", 3, pending=ln.operand))
-    else:
-        self.emit(Item(at,f"{int(ln.operand) & 0xFFFFFF:06X}", 3))
+    self.locctr=at+item.size
+    if item.needs_correction:
+        name=_target_name(line, is_word=True)
+        if name:
+            ref=Ref(at, 0,is_word=True, line_no=ln.number)
+            ref.line=line
+            self.resolve(name,ref)
+            item.pending=name
+    self.emit(item)
 
 Assembler.do_instruction=_do_instruction
 Assembler.do_data=_do_data
