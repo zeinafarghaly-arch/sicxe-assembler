@@ -40,7 +40,7 @@ class Assembler:
     def process(self, ln):
         op=ln.op
         if op== "START":
-            self.start=do_start(ln)
+            self.do_start(ln)
             return
         self.count+=1
         ok=self.define_symbol(ln) if ln.label else True
