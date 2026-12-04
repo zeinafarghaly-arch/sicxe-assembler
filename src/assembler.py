@@ -235,24 +235,24 @@ def _do_instruction(self,ln):
         length= len(literal_bytes(opd)) // 2 if opd.startswith("=") else None
         if self.resolve(opd, Ref(at, fmt, 0,1,1,0,False,ln.number),length) is None:
             pending=opd
-    self.out.add_item(Item(at,"00"*size, size, fmt=fmt, pending=pending))
+    self.emit(Item(at,"00"*size, size, fmt=fmt, pending=pending))
 
 def _do_data(self,ln):
     at=self.locctr
     if ln.op=="BYTE":
         h = literal_bytes("=" + ln.operand)
         self.locctr+= len(h)//2
-        self.out.add_item(Item(at, h, len(h)//2))
+        self.emit(Item(at, h, len(h)//2))
         return
     self.locctr+=3
     if re.fullmatch(r"[A-Za-z_]\w*", ln.operand):
         addr=self.resolve(ln.operand, Ref(at, 0,is_word=True,line_no=ln.number))
         if addr is not None:
-            self.out.add_item(Item(at,f"{addr:06X}", 3, True, reloc_mask(0, True)))
+            self.emit(Item(at,f"{addr:06X}", 3, True, reloc_mask(0, True)))
             return
-        self.out.add_item(Item(at,"000000", 3, pending=ln.operand))
+        self.emit(Item(at,"000000", 3, pending=ln.operand))
     else:
-        self.out.add_item(Item(at,f"{int(ln.operand) & 0xFFFFFF:06X}", 3))
+        self.emit(Item(at,f"{int(ln.operand) & 0xFFFFFF:06X}", 3))
 
 Assembler.do_instruction=_do_instruction
 Assembler.do_data=_do_data
