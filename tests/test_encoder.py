@@ -159,32 +159,32 @@ class TestEncodeEntryPoint(unittest.TestCase):
             "RESULT": 0x1000, "HIGH": 0x10000, "=C'EOF'": 0x20})
 
     def line(self, op, operand="", prefix="", number=1):
-        return enc.Line(number=number, operation=op, operand=operand, prefix=prefix)
+        return enc.Line(number=number, label=None, op=op, operand=operand, prefix=prefix)
 
     def enc(self, op, operand="", prefix="", locctr=0, number=1):
         return enc.encode(self.line(op, operand, prefix, number), locctr, self.ctx)
 
     def test_immediate(self):
         item, err = self.enc("LDA", "#3")
-        self.assertEqual(item.bytes, bytes.fromhex("010003"))
-        self.assertFalse(item.relocatable)
+        self.assertEqual(item.bytes_hex, "010003")
+        self.assertFalse(item.reloc)
 
     def test_clear_x(self):
         item, err = self.enc("CLEAR", "X")
-        self.assertEqual(item.bytes, bytes.fromhex("B410"))
+        self.assertEqual(item.bytes_hex, "B410")
 
     def test_addr(self):
         item, err = self.enc("ADDR", "S,A")
-        self.assertEqual(item.bytes, bytes.fromhex("9040"))
+        self.assertEqual(item.bytes_hex, "9040")
 
     def test_pc_relative(self):
         item, err = self.enc("STL", "RETADR")
-        self.assertEqual(item.bytes, bytes.fromhex("17202D"))
-        self.assertFalse(item.relocatable)
+        self.assertEqual(item.bytes_hex, "17202D")
+        self.assertFalse(item.reloc)
 
     def test_indexed(self):
         item, err = self.enc("STCH", "BUFFER,X")
-        self.assertEqual(item.bytes, bytes.fromhex("57A033"))
+        self.assertEqual(item.bytes_hex, "57A033")
 
     def test_format3_out_of_range(self):
         item, err = self.enc("LDA", "FAR")
@@ -193,25 +193,25 @@ class TestEncodeEntryPoint(unittest.TestCase):
 
     def test_format4_defined(self):
         item, err = self.enc("JSUB", "RDREC", prefix="+")
-        self.assertEqual(item.bytes, bytes.fromhex("4B101036"))
-        self.assertTrue(item.relocatable)
+        self.assertEqual(item.bytes_hex, "4B101036")
+        self.assertTrue(item.reloc)
         self.assertEqual(item.mask, 0x01F)
 
     def test_format4_forward_reference(self):
         item, err = self.enc("JSUB", "LATER", prefix="+")
-        self.assertEqual(item.bytes, bytes.fromhex("4B100000"))
+        self.assertEqual(item.bytes_hex, "4B100000")
         self.assertTrue(item.needs_correction)
-        self.assertFalse(item.relocatable)
+        self.assertFalse(item.reloc)
 
     def test_format4_immediate_constant(self):
         item, err = self.enc("LDT", "#1000", prefix="+")
-        self.assertFalse(item.relocatable)
+        self.assertFalse(item.reloc)
 
     def test_format5(self):
         item, err = self.enc("ADDK", "X,5")
-        self.assertEqual(item.bytes, bytes.fromhex("F81005"))
+        self.assertEqual(item.bytes_hex, "F81005")
         item, err = self.enc("SUBK", "T,255")
-        self.assertEqual(item.bytes, bytes.fromhex("F950FF"))
+        self.assertEqual(item.bytes_hex, "F950FF")
 
     def test_format5_errors(self):
         item, err = self.enc("ADDK", "F,5")
@@ -223,13 +223,13 @@ class TestEncodeEntryPoint(unittest.TestCase):
 
     def test_format6(self):
         item, err = self.enc("LDA", "RESULT", prefix="&")
-        self.assertEqual(item.bytes, bytes.fromhex("001000"))
-        self.assertTrue(item.relocatable)
+        self.assertEqual(item.bytes_hex, "001000")
+        self.assertTrue(item.reloc)
         self.assertEqual(item.mask, 0x00F)
 
     def test_format6_forward_reference(self):
         item, err = self.enc("LDA", "LATER", prefix="&")
-        self.assertEqual(item.bytes, bytes.fromhex("000000"))
+        self.assertEqual(item.bytes_hex, "000000")
         self.assertTrue(item.needs_correction)
 
     def test_format6_errors(self):
@@ -241,39 +241,39 @@ class TestEncodeEntryPoint(unittest.TestCase):
 
     def test_rsub(self):
         item, err = self.enc("RSUB")
-        self.assertEqual(item.bytes, bytes.fromhex("4F0000"))
+        self.assertEqual(item.bytes_hex, "4F0000")
 
     def test_forward_reference_format3(self):
         item, err = self.enc("STA", "LATER")
-        self.assertEqual(item.bytes, bytes.fromhex("0F2000"))
+        self.assertEqual(item.bytes_hex, "0F2000")
         self.assertTrue(item.needs_correction)
-        self.assertFalse(item.relocatable)
+        self.assertFalse(item.reloc)
 
     def test_literal_first_use_and_after_pool(self):
         self.ctx.symbols.pop("=C'EOF'")
         item, err = self.enc("LDA", "=C'EOF'")
-        self.assertEqual(item.bytes, bytes.fromhex("032000"))
+        self.assertEqual(item.bytes_hex, "032000")
         self.assertTrue(item.needs_correction)
         self.ctx.symbols["=C'EOF'"] = 0x20  # pool placed
         item, err = self.enc("LDA", "=C'EOF'")
-        self.assertEqual(item.bytes, bytes.fromhex("03201D"))
+        self.assertEqual(item.bytes_hex, "03201D")
 
     def test_word(self):
         item, err = self.enc("WORD", "5")
-        self.assertEqual(item.bytes, bytes.fromhex("000005"))
-        self.assertFalse(item.relocatable)
+        self.assertEqual(item.bytes_hex,"000005")
+        self.assertFalse(item.reloc)
 
     def test_word_label(self):
         item, err = self.enc("WORD", "RETADR")
-        self.assertEqual(item.bytes, bytes.fromhex("000030"))
+        self.assertEqual(item.bytes_hex, "000030")
         self.assertEqual(item.mask, 0x03F)
         item, err = self.enc("WORD", "LATER")
-        self.assertEqual(item.bytes, bytes.fromhex("000000"))
+        self.assertEqual(item.bytes_hex, "000000")
         self.assertTrue(item.needs_correction)
 
     def test_byte(self):
         item, err = self.enc("BYTE", "X'F1'")
-        self.assertEqual(item.bytes, bytes.fromhex("F1"))
+        self.assertEqual(item.bytes_hex, "F1")
 
     def test_error_has_line_number(self):
         item, err = self.enc("CLEAR", "Q", number=42)

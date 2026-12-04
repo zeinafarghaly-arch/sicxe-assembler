@@ -248,7 +248,15 @@ def encode_format6(opcode: int, address: int) -> Result:
 
 def encode_literal(literal: str) -> Result:
     """=C'..', =X'..', =W'..' - reuse encode_byte / encode_word."""
-    raise NotImplementedError
+    if not literal.startswith("="):
+        return None, make_error(BAD_OPERAND, f"Literal '{literal}' must start with '='")
+    body = literal[1:]
+    if body[:2].upper() == "W'" and body.endswith("'"):
+        value = _to_int(body[2:-1])
+        if value is None:
+            return None, make_error(BAD_CONSTANT, f"Bad word literal {literal}")
+        return encode_word(value)
+    return encode_byte(body)
 
 class SimpleContext:
     """Test stand-in. Person 3's real context needs: lookup(name) -> address or None."""
@@ -289,7 +297,7 @@ def encode(line: Line, locctr: int, context) -> Tuple[Optional[Item], Optional[E
     Forward references (context.lookup -> None) give dummy zeros, relocatable=False,
     needs_correction=True. To correct, call encode() again with the same line and the
     instruction's original locctr once the symbol or literal has an address."""
-    op = line.operation.strip().upper()
+    op = line.op.strip().upper()
     operand = line.operand.strip()
     prefix = line.prefix.strip()
     num = line.number
@@ -301,9 +309,15 @@ def encode(line: Line, locctr: int, context) -> Tuple[Optional[Item], Optional[E
         data, err = pair
         if err:
             return _fail(err, num)
-        return Item(address=locctr, bytes=data, relocatable=relocatable,
-                    mask=mask if relocatable else 0,
-                    needs_correction=needs_correction), None
+        f = 0
+        if op in TEMP_OPCODES:
+            f = TEMP_OPCODES[op][1]
+            if f == 3:
+                f = {"+": 4, "&": 6}.get(prefix, 3)
+        item = Item(address=locctr, bytes_hex=data.hex().upper(), size=len(data),
+                    reloc=relocatable, mask=f"{mask:03X}" if relocatable else "000", fmt=f)
+        item.needs_correction = needs_correction
+        return item, None
 
     # ---- data directives ----
     if op in ("WORD", "BYTE"):
