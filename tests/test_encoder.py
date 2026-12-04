@@ -195,7 +195,7 @@ class TestEncodeEntryPoint(unittest.TestCase):
         item, err = self.enc("JSUB", "RDREC", prefix="+")
         self.assertEqual(item.bytes_hex, "4B101036")
         self.assertTrue(item.reloc)
-        self.assertEqual(item.mask, 0x01F)
+        self.assertEqual(item.mask, "01F")
 
     def test_format4_forward_reference(self):
         item, err = self.enc("JSUB", "LATER", prefix="+")
@@ -225,7 +225,7 @@ class TestEncodeEntryPoint(unittest.TestCase):
         item, err = self.enc("LDA", "RESULT", prefix="&")
         self.assertEqual(item.bytes_hex, "001000")
         self.assertTrue(item.reloc)
-        self.assertEqual(item.mask, 0x00F)
+        self.assertEqual(item.mask, "00F")
 
     def test_format6_forward_reference(self):
         item, err = self.enc("LDA", "LATER", prefix="&")
@@ -266,7 +266,7 @@ class TestEncodeEntryPoint(unittest.TestCase):
     def test_word_label(self):
         item, err = self.enc("WORD", "RETADR")
         self.assertEqual(item.bytes_hex, "000030")
-        self.assertEqual(item.mask, 0x03F)
+        self.assertEqual(item.mask, "03F")
         item, err = self.enc("WORD", "LATER")
         self.assertEqual(item.bytes_hex, "000000")
         self.assertTrue(item.needs_correction)
