@@ -12,7 +12,7 @@ class App:
     def __init__(self,root):
         self.root=root
         root.title("Assembler window")
-        root.geometry("1320x780")
+        root.geometry("1280x680")
         self.s= Session()
         self.tab="original"
         self.selected=None

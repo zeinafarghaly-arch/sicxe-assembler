@@ -111,8 +111,10 @@ def rearrange(lines):
                 blocker = m
                 break
         if blocker is None:
+            in_place=moved==list(range(1,c))
             moved.append(c)
-            report.append(f"{l.label}: moved")
+            report.append(f"{l.label}: already at top, nothing to move" if in_place 
+                          else f"{l.label}: moved")
         else:
             report.append(f"{l.label}: not moved, blocked by line {blocker.number}: "
                           f"{blocker.text.strip()}")
