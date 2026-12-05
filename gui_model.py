@@ -1,6 +1,7 @@
 from src.reader import read_source
 from src.rearrange import rearrange, write_rearranged
 from src.assembler import Assembler
+from src.shared import errors, reset_errors 
 
 EMPTY= {"locctr":0,"symbols": [], "literals": [], "errors": [], "records": [],
          "code": "", "ended": False, "entry": None, "length": 0}
@@ -17,18 +18,23 @@ class Session:
         self.asm=None
         self.index=0
         self.ready=False
+        self.read_errors=[]
 
     def open(self,path):
         with open(path) as f:
             original = [l.rstrip("\n") for l in f]
-        parsed=read_source(path)
+        reset_errors()                   
+        parsed=read_source(path)       
+        self.read_errors=list(errors)   
         self.path, self.original, self.parsed=path,original,parsed
         self.lines,self.report,self.history=[],[],[]
         self.asm, self.index, self.ready= None, 0, False
 
+
     def rearrange(self):
         self.lines,self.report=rearrange(self.parsed)
         self.asm=Assembler()
+        errors.extend(self.read_errors)
         self.history=[]
         self.blocks=[]
         self.asm.assemble(self.lines, on_line=self._on_line)
