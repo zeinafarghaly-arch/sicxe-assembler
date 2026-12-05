@@ -13,6 +13,7 @@ class Session:
         self.lines=[]
         self.report=[]
         self.history=[]
+        self.blocks=[]
         self.asm=None
         self.index=0
         self.ready=False
@@ -29,6 +30,7 @@ class Session:
         self.lines,self.report=rearrange(self.parsed)
         self.asm=Assembler()
         self.history=[]
+        self.blocks=[]
         self.asm.assemble(self.lines, on_line=self._on_line)
         self.index,self.ready=0,True
 
@@ -37,7 +39,7 @@ class Session:
         self.history.append((ln,snap))
         self.blocks.append(a.out.trace_block(
             ln,snap["locctr_before"], snap["code"], a.symtab,
-            a.litab,a.name,a.start.a.length,entry =a.entry if a.ended else None
+            a.litab,a.name,a.start,a.length,entry =a.entry if a.ended else None
         ))
 
     def total(self):
