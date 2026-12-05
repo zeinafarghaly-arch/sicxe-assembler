@@ -38,9 +38,9 @@ def make_error(code: str, message: str, line_number: int = 0) -> EncodeError:
 Result = Tuple[Optional[bytes], Optional[EncodeError]]
 
 try:
-    from src.shared import Line, Item
+    from src.shared import Line, Item, MASK_NONE
 except ImportError:
-    from shared import Line, Item
+    from shared import Line, Item, MASK_NONE
 
 REGISTERS = {"A": 0, "X": 1, "L": 2, "B": 3, "S": 4, "T": 5, "F": 6, "PC": 8, "SW": 9}
 
@@ -246,18 +246,6 @@ def encode_format6(opcode: int, address: int) -> Result:
     return bytes([opcode & 0xFC, address >> 8, address & 0xFF]), None
 
 
-def encode_literal(literal: str) -> Result:
-    """=C'..', =X'..', =W'..' - reuse encode_byte / encode_word."""
-    if not literal.startswith("="):
-        return None, make_error(BAD_OPERAND, f"Literal '{literal}' must start with '='")
-    body = literal[1:]
-    if body[:2].upper() == "W'" and body.endswith("'"):
-        value = _to_int(body[2:-1])
-        if value is None:
-            return None, make_error(BAD_CONSTANT, f"Bad word literal {literal}")
-        return encode_word(value)
-    return encode_byte(body)
-
 class SimpleContext:
     """Test stand-in. Person 3's real context needs: lookup(name) -> address or None."""
 
@@ -297,26 +285,35 @@ def encode(line: Line, locctr: int, context) -> Tuple[Optional[Item], Optional[E
     Forward references (context.lookup -> None) give dummy zeros, relocatable=False,
     needs_correction=True. To correct, call encode() again with the same line and the
     instruction's original locctr once the symbol or literal has an address."""
-    op = line.op.strip().upper()
-    operand = line.operand.strip()
-    prefix = line.prefix.strip()
+
+    op = (line.op or "").strip().upper()
+    operand = (line.operand or "").strip()
+    prefix = (line.prefix or "").strip()
     num = line.number
 
     def fail(code, message):
         return _fail(make_error(code, message), num)
 
-    def done(pair, relocatable=False, needs_correction=False, mask=0):
+    def done(pair, relocatable=False, needs_correction=False, mask=0, symbol=""):
         data, err = pair
         if err:
             return _fail(err, num)
-        f = 0
-        if op in TEMP_OPCODES:
-            f = TEMP_OPCODES[op][1]
-            if f == 3:
-                f = {"+": 4, "&": 6}.get(prefix, 3)
-        item = Item(address=locctr, bytes_hex=data.hex().upper(), size=len(data),
-                    reloc=relocatable, mask=f"{mask:03X}" if relocatable else "000", fmt=f)
-        item.needs_correction = needs_correction
+        fmt = TEMP_OPCODES[op][1] if op in TEMP_OPCODES else 0
+        if prefix == "+":
+            fmt = 4
+        elif prefix == "&":
+            fmt = 6
+        item = Item(
+            address=locctr,
+            bytes_hex=data.hex().upper(),
+            size=len(data),
+            reloc=relocatable,
+            mask=f"{mask:03X}" if relocatable else MASK_NONE,
+            fmt=fmt,
+            pending=symbol if needs_correction else None,
+        )
+        item.needs_correction = needs_correction   # for assembler.py and the tests
+        item.symbol = symbol
         return item, None
 
     # ---- data directives ----
@@ -332,7 +329,7 @@ def encode(line: Line, locctr: int, context) -> Tuple[Optional[Item], Optional[E
             return fail(BAD_OPERAND, f"WORD operand '{operand}' is not a number or a label")
         target = context.lookup(operand)
         if target is None:
-            return done((bytes(3), None), needs_correction=True)
+            return done((bytes(3), None), needs_correction=True ,symbol=operand)
         return done(encode_word(target), relocatable=True, mask=0x03F)
 
     # ---- instructions ----
@@ -422,9 +419,13 @@ def encode(line: Line, locctr: int, context) -> Tuple[Optional[Item], Optional[E
             return fail(BAD_OPERAND, "Format 6 does not allow ,X, # or @")
         if not _is_name(operand):
             return fail(BAD_OPERAND, f"Bad format 6 operand '{operand}'")
+        if operand.startswith("="):
+            _, lit_err = encode_literal(operand)
+            if lit_err:
+                return _fail(lit_err, num)
         target = context.lookup(operand)
         if target is None:
-            return done(encode_format6(opcode, 0), needs_correction=True)
+            return done(encode_format6(opcode, 0), needs_correction=True, symbol=operand)
         return done(encode_format6(opcode, target), relocatable=True, mask=0x00F)
 
     # ---- formats 3 / 4 ----
@@ -452,13 +453,17 @@ def encode(line: Line, locctr: int, context) -> Tuple[Optional[Item], Optional[E
 
     if not _is_name(operand):
         return fail(BAD_OPERAND, f"Bad operand '{operand}'")
+    if operand.startswith("="):
+        _, lit_err = encode_literal(operand)
+        if lit_err:
+            return _fail(lit_err, num)
 
     target = context.lookup(operand)
     if target is None:  # forward reference: dummy zeros, relocation bit 0
         if extended:
-            return done(encode_format4(opcode, flags, 0), needs_correction=True)
+            return done(encode_format4(opcode, flags, 0), needs_correction=True, symbol=operand)
         flags["p"] = 1
-        return done(encode_format3(opcode, flags, 0), needs_correction=True)
+        return done(encode_format3(opcode, flags, 0), needs_correction=True, symbol=operand)
 
     if extended:
         return done(encode_format4(opcode, flags, target), relocatable=True, mask=0x01F)
