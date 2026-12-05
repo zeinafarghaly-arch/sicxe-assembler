@@ -79,7 +79,7 @@ class Output(RecordBuilder):
         with open(f"{prefix}_obj.txt", "w") as f:
             f.write(obj_text+"\n")
         with open(f"{prefix}_trace.txt", "w") as f:
-            f.write("REARRANGMENT REPORT\n")
+            f.write("REARRANGEMENT REPORT\n")
             f.write("\n".join(report)+"\n")
             f.write("\n".join(blocks))
     

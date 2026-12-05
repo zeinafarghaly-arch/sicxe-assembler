@@ -1,20 +1,26 @@
 import sys
-from src.reader import read_source
-from src.rearrange import rearrange, write_rearranged
-from src.assembler import Assembler
+from  gui_model import Session
 
 def main(path):
-    prefix=path.rsplit(".",1)[0]
-    lines= read_source(path)
-    new_lines, report = rearrange(lines)
-    write_rearranged(new_lines, prefix+"_rearranged.txt")
-    a=Assembler()
-    a.assemble(new_lines)
+    base=path.rsplit(".",1)[0].rsplit("/", 1)[-1].rsplit("\\", 1)[-1]
+    s= Session()
+    s.open(path)
+    s.rearrange()
+    s.run_end()
+
+    s.save_rearranged(f"{base}_student_rearranged.txt")
+    s.save_all(f"{base}_student")
+
 
     print("Rearrangement Report:")
-    print("\n".join(str(r) for r in report))
+    print("\n".join(str(r) for r in s.report))
     print("\nObject Code:")
-    print(a.out.object_program(a.name, a.start, a.length, a.entry))
+    print(s.object_text())
+    errs=s.current()[1]["errors"]
+    print(f"{len(errs)} error(s)")
+    for no,msg in errs:
+        print(f" line {no}: {msg}")
+    print(f"\nWrote {base}_student_rearranged.txt,{base}_student_obj.text,{base}_student_trace.txt")
 
 if __name__=="__main__":
     if len(sys.argv) != 2:

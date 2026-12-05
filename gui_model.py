@@ -29,8 +29,16 @@ class Session:
         self.lines,self.report=rearrange(self.parsed)
         self.asm=Assembler()
         self.history=[]
-        self.asm.assemble(self.lines, on_line=lambda ln,snap: self.history.append((ln,snap)))
+        self.asm.assemble(self.lines, on_line=self._on_line)
         self.index,self.ready=0,True
+
+    def _on_line(self,ln,snap):
+        a=self.asm
+        self.history.append((ln,snap))
+        self.blocks.append(a.out.trace_block(
+            ln,snap["locctr_before"], snap["code"], a.symtab,
+            a.litab,a.name,a.start.a.length,entry =a.entry if a.ended else None
+        ))
 
     def total(self):
         return len(self.history)
@@ -65,28 +73,12 @@ class Session:
         return a.out.object_program(a.name, a.start, a.length, a.entry)+ "\n"
 
     def trace_text(self):
-        out = ["REARRANGEMENT REPORT"] + self.report + [""]
-        for ln, snap in self.history:
-            out.append(f"Line {ln.number}  LOCCTR {snap['locctr_before']:04X}  {ln.text.strip()}")
-            out.append(f"Object code: {snap['code'] or '-'}")
-            out.append("SYMTAB:")
-            for s in snap["symbols"]:
-                addr = f"{s['address']:04X}" if s["defined"] else "----"
-                pend = ", ".join(f"{p:04X}" for p in s["pending"]) or "-"
-                out.append(f"  {s['name']}  {addr}  {'defined' if s['defined'] else 'undefined'}  pending: {pend}")
-            out.append("LITTAB:")
-            for l in snap["literals"]:
-                addr = f"{l['address']:04X}" if l["placed"] else "----"
-                pend = ", ".join(f"{p:04X}" for p in l["pending"]) or "-"
-                out.append(f"  {l['text']}  len {l['length']}  {addr}  {'placed' if l['placed'] else 'not placed'}  pending: {pend}")
-            out.append("Records:")
-            out += snap["records"]
-            if snap["ended"]:
-                out.append(f"E{snap['entry']:06X}")
-            for no, msg in snap["errors"]:
-                out.append(f"ERROR (line {no}): {msg}")
-            out.append("")
-        return "\n".join(out)
+        n = self.index if self.ready else 0
+        return "Rearrangement report\n" + "\n".join(self.report)+"\n" + "\n".join(self.blocks[:n])
+
+    def save_all(self,prefix):
+        self.asm.out.save_files(prefix,
+                self.object_text().rstrip("\n"),self.report,self.blocks)
 
 def classify_records(record_lines):
     out, max_end = [], 0
