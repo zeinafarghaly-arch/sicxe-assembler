@@ -4,8 +4,7 @@ Tests that start as TODO fail on purpose; turn them green one by one.
 """
 
 import unittest
-import encoder as enc
-
+from src import encoder as enc
 
 class TestFormat1(unittest.TestCase):
     def test_fix(self):
