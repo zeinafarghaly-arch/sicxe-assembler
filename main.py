@@ -20,7 +20,7 @@ def main(path):
     print(f"{len(errs)} error(s)")
     for no,msg in errs:
         print(f" line {no}: {msg}")
-    print(f"\nWrote {base}_student_rearranged.txt,{base}_student_obj.text,{base}_student_trace.txt")
+    print(f"\nWrote {base}_student_rearranged.txt,{base}_student_obj.txt,{base}_student_trace.txt")
 
 if __name__=="__main__":
     if len(sys.argv) != 2:
