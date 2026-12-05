@@ -5,6 +5,8 @@ class RecordBuilder:
     def __init__(self):           
         self.records=[]        
         self.current=None 
+        self.seen_lines = set()     
+        self.shown_errors = set()    
 
     def add_item(self, item:Item):
         if item.size==0:
@@ -51,10 +53,13 @@ class Output(RecordBuilder):
         out=[f"Line {line.number}  LOCCTR {locctr:04X}  {line.text}",
                f"Object code: {code or '-'}"]
 
-        for line_no, msg in errors:
-            if line_no==line.number:
+        self.seen_lines.add(line.number)         
+        for k, (line_no, msg) in enumerate(errors):   
+            ready=line_no in self.seen_lines or entry is not None
+            if ready and k not in self.shown_errors:  
                 out.append(f"ERROR(line {line_no}): {msg}")
-           
+                self.shown_errors.add(k)     
+
         out.append("SYMTAB:")
         for s in symtab.values():
             addr=f"{s.address:04X}" if s.defined else "----"  
