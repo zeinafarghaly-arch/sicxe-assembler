@@ -118,7 +118,11 @@ def rearrange(lines):
         else:
             report.append(f"{l.label}: not moved, blocked by line {blocker.number}: "
                           f"{blocker.text.strip()}")
-    new_lines = [replace(x, number=k + 1) for k, x in enumerate(build(moved))]
+    new_lines = []
+    for k,x in enumerate(build(moved)):
+        y=replace(x,number=k+1)
+        y.orig=x.number
+        new_lines.append(y)
     return new_lines, report
 
 

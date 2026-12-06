@@ -36,8 +36,16 @@ class Assembler:
             if self.ended:
                 break
         if not self.ended:
-            error(lines[-1].number if lines else 0, "missing END")
-            self.finish(lines[-1].number if lines else 0, None)
+            n=lines[-1].number if lines else 0
+            before=self.locctrself.line_code=[]
+            error(n, "missing END")
+            self.finish(n, None)
+            if on_line and lines:
+                end=Line(n+1,None,"END","","","(end of file:END is missing)")
+                snap=self.snapshot()
+                snap["locctr_before"]=before
+                snap["code"]="".join(self.line_code)
+                on_line(end,snap)
 
     def process(self, ln):
         op=ln.op
