@@ -37,7 +37,8 @@ class Assembler:
                 break
         if not self.ended:
             n=lines[-1].number if lines else 0
-            before=self.locctrself.line_code=[]
+            before=self.locctr
+            self.line_code=[]
             error(n, "missing END")
             self.finish(n, None)
             if on_line and lines:

@@ -34,7 +34,7 @@ class Session:
     def rearrange(self):
         self.lines,self.report=rearrange(self.parsed)
         self.asm=Assembler()
-        to_new={getattr(1, "orig",l.number):l.number for l in self.lines}
+        to_new={getattr(l, "orig",l.number):l.number for l in self.lines}
         errors.extend(self.read_errors)
         self.history=[]
         self.blocks=[]
