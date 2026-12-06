@@ -225,7 +225,11 @@ class Context:
             h=self.asm.litab.get(name)
             return h.address if h and h.placed else None
         h=self.asm.symtab.get(name)
-        return h.address if h and h.defined else None
+        if h and h.defined:
+            return h.address
+        if self.asm.started and name== self.asm.name:
+            return self.asm.start
+        return None
 
 def _clean(ln):
     return Line(ln.number,ln.label,ln.op,ln.operand or "",ln.prefix or "",getattr(ln,"text",""))
