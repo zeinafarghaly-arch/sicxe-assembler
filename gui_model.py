@@ -35,7 +35,7 @@ class Session:
         self.lines,self.report=rearrange(self.parsed)
         self.asm=Assembler()
         to_new={getattr(l, "orig",l.number):l.number for l in self.lines}
-        errors.extend(self.read_errors)
+        errors.extend((to_new.get(no,no),msg) for no,msg in self.read_errors)
         self.history=[]
         self.blocks=[]
         self.asm.assemble(self.lines, on_line=self._on_line)
