@@ -25,3 +25,8 @@ The rearrangement report and any errors are also printed on the console.
 - src/shared.py: shared data classes and error reporting
 - samples/: test programs, including TESTFW.txt
 - tests/: test scripts
+## GUI
+python3 gui.py
+
+Run it from the project root, then open samples/TESTFW.txt in the window.
+The GUI shows the rearrangement report and the object code for the program.
